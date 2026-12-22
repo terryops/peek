@@ -105,7 +105,7 @@ final class WebDocView: WKWebView, WKNavigationDelegate, WKUIDelegate {
         uiDelegate = self
         allowsMagnification = true
         allowsBackForwardNavigationGestures = true
-        underPageBackgroundColor = NSColor(white: 0.075, alpha: 1)
+        underPageBackgroundColor = .viewerBackground
         let page = WebDoc.pageURL(for: url)
         loadFileURL(page, allowingReadAccessTo: url.deletingLastPathComponent())
     }
@@ -242,7 +242,6 @@ final class WebSnapshot: NSObject, WKNavigationDelegate {
         window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -30000, y: -30000), size: size),
                           styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: .darkAqua)
         let cfg = WKWebViewConfiguration()
         cfg.mediaTypesRequiringUserActionForPlayback = .all
         web = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: cfg)

@@ -229,8 +229,7 @@ final class Viewer: NSObject, NSWindowDelegate, NSToolbarDelegate, NSSharingServ
         win.titlebarAppearsTransparent = true
         win.titleVisibility = .visible
         win.toolbarStyle = .unified
-        win.appearance = NSAppearance(named: .darkAqua)
-        win.backgroundColor = NSColor(white: 0.075, alpha: 1)
+        win.backgroundColor = .viewerBackground
         win.isMovableByWindowBackground = true
         win.minSize = NSSize(width: 460, height: 340)
         win.collectionBehavior = [.moveToActiveSpace, .fullScreenPrimary]
@@ -434,7 +433,7 @@ final class Viewer: NSObject, NSWindowDelegate, NSToolbarDelegate, NSSharingServ
             v.document = doc
             v.autoScales = true
             v.displayMode = .singlePageContinuous
-            v.backgroundColor = NSColor(white: 0.075, alpha: 1)
+            v.backgroundColor = .viewerBackground
             return ViewerDocumentPage(v)
         }
         if let img = NSImage(contentsOf: url), img.isValid {
@@ -1749,7 +1748,7 @@ private struct ViewerFeedback: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(.white.opacity(0.15), lineWidth: 1))
+        .overlay(Capsule().strokeBorder(.primary.opacity(0.15), lineWidth: 1))
         .fixedSize()
     }
 }
@@ -1948,7 +1947,7 @@ struct FilmstripView: View {
                                     if i < m.thumbs.count {
                                         Image(nsImage: m.thumbs[i]).resizable().aspectRatio(contentMode: .fit)
                                     } else {
-                                        Color.white.opacity(0.06)
+                                        Color.primary.opacity(0.06)
                                     }
                                 }
                                 .frame(width: 132, height: thumbnailHeight(i))
@@ -1977,8 +1976,8 @@ struct FilmstripView: View {
                 }
                 .padding(10)
             }
-            .background(Color(nsColor: NSColor(white: 0.105, alpha: 1)))
-            .overlay(alignment: .trailing) { Color.white.opacity(0.08).frame(width: 1) }
+            .background(Color(nsColor: .viewerSidebar))
+            .overlay(alignment: .trailing) { Color.primary.opacity(0.08).frame(width: 1) }
             .onAppear { proxy.scrollTo(m.selected, anchor: .center) }
             .onChange(of: m.selected) { _, idx in
                 withAnimation(.snappy(duration: 0.22)) { proxy.scrollTo(idx, anchor: .center) }
@@ -2001,14 +2000,14 @@ struct FilmstripView: View {
                         if i < m.thumbs.count {
                             Image(nsImage: m.thumbs[i]).resizable().aspectRatio(contentMode: .fill)
                         } else {
-                            Color.white.opacity(0.08)
+                            Color.primary.opacity(0.08)
                         }
                     }
                     .frame(width: 46, height: 46)
                     .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .strokeBorder(i == m.selected ? Color.white : Color.white.opacity(0.15),
+                            .strokeBorder(i == m.selected ? Color.primary : Color.primary.opacity(0.15),
                                           lineWidth: i == m.selected ? 2 : 0.5)
                     )
                     .opacity(i == m.selected ? 1 : 0.6)
@@ -2077,12 +2076,12 @@ struct CompareView: View {
                                 if i < names.count, !names[i].isEmpty {
                                     Text(names[i])
                                         .font(.system(size: 11.5, weight: .medium))
-                                        .foregroundStyle(.white.opacity(0.75))
+                                        .foregroundStyle(.primary.opacity(0.75))
                                         .lineLimit(1)
                                         .truncationMode(.middle)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 2)
-                                        .background(Capsule().fill(.white.opacity(0.08)))
+                                        .background(Capsule().fill(.primary.opacity(0.08)))
                                 }
                             }
                             .contentShape(Rectangle())
