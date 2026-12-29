@@ -49,6 +49,15 @@ enum Prefs {
         get { StackMode(rawValue: UserDefaults.standard.string(forKey: "stacking") ?? "") ?? .deck }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "stacking") }
     }
+    /// How far the stack sits in from the top-right corner of the screen: set by dragging a card with ⌘.
+    static var stackOffset: CGPoint {
+        let d = UserDefaults.standard
+        return CGPoint(x: d.double(forKey: "stackOffsetX"), y: d.double(forKey: "stackOffsetY"))
+    }
+    static func setStackOffset(_ p: CGPoint) {
+        UserDefaults.standard.set(Double(p.x), forKey: "stackOffsetX")
+        UserDefaults.standard.set(Double(p.y), forKey: "stackOffsetY")
+    }
 }
 
 enum CardMetrics {

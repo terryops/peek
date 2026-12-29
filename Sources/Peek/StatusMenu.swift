@@ -121,6 +121,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         let styleRoot = NSMenuItem(title: L10n.tr("卡片样式", "Card Style"), action: nil, keyEquivalent: "")
         styleRoot.submenu = styles
         menu.addItem(styleRoot)
+        if Prefs.stackOffset != .zero {
+            let reset = NSMenuItem(title: L10n.tr("复位卡片位置", "Reset Card Position"), action: #selector(resetCardPosition), keyEquivalent: "")
+            reset.target = self
+            menu.addItem(reset)
+        }
 
         let behaviorMenu = NSMenu()
         for behavior in RecentShortcutBehavior.allCases {
@@ -214,6 +219,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         if let raw = sender.representedObject as? String, let style = CardStyle(rawValue: raw) { app?.setStyle(style) }
     }
     @objc private func toggleDeck() { app?.setStacking(Prefs.stacking == .deck ? .list : .deck) }
+    @objc private func resetCardPosition() { app?.cards.resetPosition() }
     @objc private func revealRow(_ sender: NSMenuItem) {
         if let id = sender.representedObject as? String { app?.reveal(id) }
     }

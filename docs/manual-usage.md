@@ -78,7 +78,7 @@ PEEK_TARGET=<target-uuid> peek report.pdf
 
 ## Cards & Viewer Interactions
 
-- **Card gestures** — Click to open the first file · `⌥`-Click to reveal in Finder · Drag files directly off a card into other apps · Two-finger swipe right to dismiss · Right-click for context actions (*Open, Reveal in Finder, Copy, Tuck, Close*). Cards from local Rex sessions also offer *Jump to Session*.
+- **Card gestures** — Click to open the first file · `⌥`-Click to reveal in Finder · Drag files directly off a card into other apps · Drag a card's title bar (its top strip) to move the whole stack (right-click → *Reset Card Position* puts it back) · Two-finger swipe right to dismiss · Right-click for context actions (*Open, Reveal in Finder, Copy, Tuck, Close*). Cards from local Rex sessions also offer *Jump to Session*.
 - **Styles & layout** — Choose between *Rich* (`大图`), *Compact* (`简洁`), and *Photo* (`照片`) card styles, and toggle **Stacked Deck** vs **Vertical List** from the menu bar.
 - **Tuck away** — Collapse the card stack into a right-edge handle that peeks out on hover.
 - **Lifecycle** — Unread cards are marked with an accent dot. If the newest unread card stays unopened for 5 minutes, the stack tucks into the right-edge handle. Hover over the handle to see the cards again. After you close a preview, its floating card hides immediately. Up to 3 cards show at once with extras queued. Snapshots in `~/Library/Caches/Peek/` are cleaned up after 24 hours.

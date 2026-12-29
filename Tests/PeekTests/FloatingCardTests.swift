@@ -44,6 +44,95 @@ struct FloatingCardTests {
         #expect(stack.cards[0].panel.isVisible)
     }
 
+    @Test func titleBarDragMovesWholeStackAndKeepsItOnScreen() async throws {
+        _ = NSApplication.shared
+        let defaults = UserDefaults.standard
+        let keys = ["stackOffsetX", "stackOffsetY"]
+        let previous = keys.map { defaults.object(forKey: $0) }
+        defer {
+            for (key, value) in zip(keys, previous) { defaults.set(value, forKey: key) }
+        }
+        Prefs.setStackOffset(.zero)
+        let stack = CardStack()
+        let item = PeekItem(id: UUID().uuidString, created: Date(), source: "Test", files: [])
+        defer { stack.sync([]); Thumbs.forget(item.id) }
+        await withCheckedContinuation { continuation in
+            Thumbs.load(item) { _ in continuation.resume() }
+        }
+        stack.sync([item])
+        let card = try #require(stack.cards.first)
+        let screen = try #require(card.panel.screen)
+        let vf = screen.visibleFrame
+        let home = card.targetFrame
+        #expect(home.maxX == vf.maxX - CardMetrics.edge)
+        #expect(home.maxY == vf.maxY - CardMetrics.top)
+
+        // The title bar is the top 40 points of the card, without the close button.
+        let bars = card.dragRects
+        #expect(bars.contains { $0.maxY == home.height && $0.minY == home.height - 40 })
+        #expect(bars.allSatisfy { $0.maxY <= home.height })
+        let close = card.closeRect
+        #expect(!bars.contains { $0.intersects(close) })
+        // A card at the back of the deck has no title bar.
+        card.setShell(true)
+        #expect(card.dragRects.isEmpty)
+        card.setShell(false)
+
+        // Left and down: the pointer went 300 left and 50 down (screen Y drops when it moves down).
+        stack.moveStack(by: NSPoint(x: -300, y: -50))
+        #expect(card.targetFrame.maxX == home.maxX - 300)
+        #expect(card.targetFrame.maxY == home.maxY - 50)
+        #expect(Prefs.stackOffset == CGPoint(x: 300, y: 50))
+        stack.moveStackEnded()
+        stack.tuck()
+        let handleNumber = try #require(stack.snapshot()["tabWindow"] as? Int)
+        let handle = try #require(NSApp.window(withWindowNumber: handleNumber) as? CardPanel)
+        #expect(handle.frame.maxX == vf.maxX - 300)
+        #expect(handle.frame.maxY == vf.maxY - CardMetrics.top - 50)
+
+        stack.untuck()
+        // Far past the top-left corner (pointer far left and far up): stops at the screen's left and top edges.
+        stack.moveStack(by: NSPoint(x: -100_000, y: 100_000))
+        #expect(card.targetFrame.minX == vf.minX)
+        #expect(card.targetFrame.maxY == vf.maxY - CardMetrics.top)
+        stack.moveStackEnded()
+        stack.moveStack(by: NSPoint(x: -100_000, y: -100_000))
+        // Far past the bottom-left corner: stops at the screen's left and bottom edges.
+        #expect(card.targetFrame.minX == vf.minX)
+        #expect(card.targetFrame.minY == vf.minY)
+        stack.relayout()
+        #expect(card.targetFrame.minX == vf.minX)
+        #expect(card.targetFrame.minY == vf.minY)
+
+        // The card's own menu puts the stack back.
+        let menu = card.contextMenu()
+        let index = menu.indexOfItem(withTitle: L10n.tr("复位卡片位置", "Reset Card Position"))
+        try #require(index >= 0)
+        menu.performActionForItem(at: index)
+        #expect(Prefs.stackOffset == .zero)
+        #expect(card.targetFrame == home)
+        // The status menu offers the same reset only while the stack is moved.
+        let status = StatusMenu()
+        let rows = NSMenu()
+        status.menuNeedsUpdate(rows)
+        #expect(rows.item(withTitle: L10n.tr("复位卡片位置", "Reset Card Position")) == nil)
+        Prefs.setStackOffset(CGPoint(x: 20, y: 20))
+        status.menuNeedsUpdate(rows)
+        #expect(rows.item(withTitle: L10n.tr("复位卡片位置", "Reset Card Position")) != nil)
+        // Two events of one drag: both measure from the press, so the stack does not run away.
+        Prefs.setStackOffset(.zero)
+        stack.moveStack(by: NSPoint(x: -100, y: 0))
+        stack.moveStack(by: NSPoint(x: -120, y: 0))
+        #expect(Prefs.stackOffset == CGPoint(x: 120, y: 0))
+        // The next drag starts from where this one stopped.
+        stack.moveStackEnded()
+        stack.moveStack(by: NSPoint(x: -100, y: 0))
+        #expect(Prefs.stackOffset == CGPoint(x: 220, y: 0))
+        stack.resetPosition()
+        #expect(Prefs.stackOffset == .zero)
+        #expect(card.targetFrame == home)
+    }
+
     @Test func backgroundViewerAllowsNewCardsOnTheRight() async throws {
         _ = NSApplication.shared
         let app = App()

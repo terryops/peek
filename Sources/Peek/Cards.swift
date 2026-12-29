@@ -48,7 +48,10 @@ final class CardInteractionView: NSView, NSDraggingSource {
     private var downEvent: NSEvent?
     private var dragged = false
     private var downOnClose = false
-
+    /// Where the last press started, in screen points, for moving the stack.
+    private var downScreenPoint: NSPoint = .zero
+    /// The press started on the card's title bar, so a drag moves the stack.
+    private var downOnBar = false
     override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
@@ -61,25 +64,63 @@ final class CardInteractionView: NSView, NSDraggingSource {
                                        owner: self, userInfo: nil))
     }
 
+    override func flagsChanged(with e: NSEvent) {
+        super.flagsChanged(with: e)
+        card?.setHover(true, close: onClose(e))
+    }
+
     private func local(_ e: NSEvent) -> NSPoint { convert(e.locationInWindow, from: nil) }
     private func onClose(_ e: NSEvent) -> Bool { card?.closeRect.contains(local(e)) ?? false }
+    private func onBar(_ e: NSEvent) -> Bool {
+        guard let card, card.shown else { return false }
+        return card.dragRects.contains { $0.contains(local(e)) }
+    }
 
-    override func mouseEntered(with e: NSEvent) { card?.setHover(true, close: onClose(e)) }
-    override func mouseMoved(with e: NSEvent) { card?.setHover(true, close: onClose(e)) }
-    override func mouseExited(with e: NSEvent) { card?.setHover(false, close: false) }
+    /// Peek stays in the background, where window cursor rects are not reliable:
+    /// the hand is set on each pointer event instead.
+    private func updateCursor(_ e: NSEvent) {
+        let cursor: NSCursor = onBar(e) ? .openHand : .arrow
+        cursor.set()
+    }
+
+    override func mouseEntered(with e: NSEvent) {
+        card?.setHover(true, close: onClose(e))
+        updateCursor(e)
+    }
+    override func mouseMoved(with e: NSEvent) {
+        card?.setHover(true, close: onClose(e))
+        updateCursor(e)
+    }
+    override func mouseExited(with e: NSEvent) {
+        card?.setHover(false, close: false)
+        NSCursor.arrow.set()
+    }
+    override func cursorUpdate(with e: NSEvent) { updateCursor(e) }
 
     override func mouseDown(with e: NSEvent) {
         if e.modifierFlags.contains(.control) { return rightMouseDown(with: e) }
         downEvent = e
-        dragged = false
+        downScreenPoint = NSEvent.mouseLocation
         downOnClose = onClose(e) && (card?.model.hovered ?? false)
+        downOnBar = !downOnClose && onBar(e)
         if !downOnClose { card?.model.pressed = true }
     }
 
     override func mouseDragged(with e: NSEvent) {
-        guard let down = downEvent, !dragged, !downOnClose, let card else { return }
+        guard let down = downEvent, !downOnClose, let card else { return }
         let a = down.locationInWindow, b = e.locationInWindow
-        guard hypot(b.x - a.x, b.y - a.y) > 5 else { return }
+        if downOnBar, let stack = card.stack {
+            // A small move is still a click, which opens the file.
+            guard dragged || hypot(b.x - a.x, b.y - a.y) > 5 else { return }
+            dragged = true
+            card.model.pressed = false
+            card.setHover(false, close: false)
+            let now = NSEvent.mouseLocation, start = downScreenPoint
+            stack.moveStack(by: NSPoint(x: now.x - start.x, y: now.y - start.y))
+            NSCursor.closedHand.set()
+            return
+        }
+        guard !dragged, hypot(b.x - a.x, b.y - a.y) > 5 else { return }
         dragged = true
         card.model.pressed = false
         let p = convert(a, from: nil)
@@ -97,7 +138,10 @@ final class CardInteractionView: NSView, NSDraggingSource {
     }
 
     override func mouseUp(with e: NSEvent) {
-        defer { downEvent = nil }
+        defer {
+            downEvent = nil
+            card?.stack?.moveStackEnded()
+        }
         card?.model.pressed = false
         guard let card, downEvent != nil, !dragged else { return }
         let p = local(e)
@@ -168,6 +212,19 @@ final class Card: NSObject {
     private var lastTouched: Date?
 
     var naturalSize: NSSize { model.size }
+    /// The title bar: the top strip of the full card, without the close button.
+    /// A drag that starts here moves the whole stack.
+    var dragRects: [NSRect] {
+        guard !model.shell else { return [] }
+        let w = panel.frame.width, h = panel.frame.height
+        let stripMinY = h - 40
+        let c = closeRect
+        return [
+            NSRect(x: 0, y: stripMinY, width: c.minX, height: 40),
+            NSRect(x: c.maxX, y: stripMinY, width: w - c.maxX, height: 40),
+            NSRect(x: c.minX, y: stripMinY, width: c.width, height: max(0, c.minY - stripMinY)),
+        ].filter { $0.width > 0 && $0.height > 0 }
+    }
     /// Close button only exists on the full card, at its natural size.
     var closeRect: NSRect {
         guard !model.shell else { return .zero }
@@ -358,6 +415,7 @@ final class Card: NSObject {
         add(L10n.tr("拷贝", "Copy"), #selector(menuCopy))
         menu.addItem(.separator())
         add(L10n.tr("暂时收起", "Tuck Aside"), #selector(menuTuck), .tuck)
+        add(L10n.tr("复位卡片位置", "Reset Card Position"), #selector(menuResetPosition))
         add(L10n.tr("关闭", "Close"), #selector(menuClose))
         add(L10n.tr("全部关闭", "Close All"), #selector(menuCloseAll), .closeAll)
         return menu
@@ -370,6 +428,7 @@ final class Card: NSObject {
     @objc private func menuClose() { close(all: false) }
     @objc private func menuCloseAll() { close(all: true) }
     @objc private func menuTuck() { stack?.tuck() }
+    @objc private func menuResetPosition() { stack?.resetPosition() }
 }
 
 /// Lays cards out top-right, newest on top, and animates them in and out.
@@ -401,6 +460,8 @@ final class CardStack {
     private var pollTimer: Timer?
     private var outsideSince: Date?
     private var hoverIntent: DispatchWorkItem?
+    /// Offset when the current ⌘-drag started; nil while no drag is in progress.
+    private var moveOrigin: CGPoint?
 
     init() {
         pill.onClick = { [weak self] in
@@ -670,7 +731,7 @@ final class CardStack {
     private func updateControls() {
         updateTab()
         if mode == .tucked, !peeking, !viewerFocused, !cards.isEmpty, let screen = currentScreen() {
-            tab.place(on: screen)
+            tab.place(on: screen, offset: anchorOffset(in: screen.visibleFrame))
             tab.show()
         } else {
             tab.hide()
@@ -701,8 +762,9 @@ final class CardStack {
     /// Where every card goes: a column when expanded, a deck (front card + slivers) otherwise.
     private func frames(on screen: NSScreen) -> [(frame: NSRect, shell: Bool)] {
         let vf = screen.visibleFrame
-        let right = vf.maxX - CardMetrics.edge
-        var top = vf.maxY - CardMetrics.top
+        let offset = anchorOffset(in: vf)
+        let right = vf.maxX - CardMetrics.edge - offset.x
+        var top = vf.maxY - CardMetrics.top - offset.y
         if expanded {
             return cards.map { card in
                 let s = card.naturalSize
@@ -737,6 +799,12 @@ final class CardStack {
                 slideIn(card, delay: isNew ? 0 : Double(i) * 0.035, slow: isNew)
                 if isNew { card.pulseOnce() }
             } else if !card.swiping && card.panel.frame != t.frame {
+                if moveOrigin != nil {
+                    // Under the pointer: follow with no delay.
+                    card.panel.setFrame(t.frame, display: true)
+                    card.panel.alphaValue = 1
+                    continue
+                }
                 Anim.run(Anim.reduceMotion ? 0.2 : 0.42, Anim.outQuint, {
                     card.panel.animator().setFrame(t.frame, display: true)
                 }, done: {
@@ -746,6 +814,36 @@ final class CardStack {
             }
         }
         orderWindows()
+    }
+
+    // MARK: position
+
+    /// The saved offset, limited so the newest card stays fully on this screen.
+    private func anchorOffset(in vf: NSRect) -> CGPoint {
+        guard let first = cards.first else { return Prefs.stackOffset }
+        let s = first.naturalSize
+        let saved = Prefs.stackOffset
+        return CGPoint(x: min(max(0, saved.x), max(0, vf.width - CardMetrics.edge - s.width)),
+                       y: min(max(0, saved.y), max(0, vf.minY + vf.height - CardMetrics.top - s.height)))
+    }
+
+    /// The pointer let go: the next ⌘-drag starts from the saved offset.
+    func moveStackEnded() { moveOrigin = nil }
+
+    /// `delta` is how far the pointer moved since the drag started, in screen points
+    /// (screen Y grows upward; the saved offset grows leftward and downward).
+    func moveStack(by delta: NSPoint) {
+        let start = moveOrigin ?? Prefs.stackOffset
+        moveOrigin = start
+        Prefs.setStackOffset(CGPoint(x: start.x - delta.x, y: start.y - delta.y))
+        if let vf = currentScreen()?.visibleFrame { Prefs.setStackOffset(anchorOffset(in: vf)) }
+        relayout()
+    }
+
+    func resetPosition() {
+        moveOrigin = nil
+        Prefs.setStackOffset(.zero)
+        relayout()
     }
 
     /// Front card on top of the slivers behind it.

@@ -217,9 +217,10 @@ final class EdgeTab {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.14, execute: work)
     }
 
-    func place(on screen: NSScreen) {
+    func place(on screen: NSScreen, offset: CGPoint) {
         let vf = screen.visibleFrame
-        target = NSRect(x: vf.maxX - Self.size.width, y: vf.maxY - CardMetrics.top - Self.size.height,
+        target = NSRect(x: vf.maxX - Self.size.width - offset.x,
+                        y: vf.maxY - CardMetrics.top - offset.y - Self.size.height,
                         width: Self.size.width, height: Self.size.height).integral
         if isShown && panel.frame != target { panel.setFrame(target, display: true) }
     }
